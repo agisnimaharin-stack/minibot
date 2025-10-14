@@ -3,114 +3,147 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TokoCoinBot - AI Image Generate</title>
+  <title>Tokocoinbot AI Image Generator</title>
   <style>
     body {
       font-family: 'Poppins', sans-serif;
-      background: radial-gradient(circle at top, #ff0000, #ffcc00, #00ff00);
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
+      background: radial-gradient(circle at top, #080010, #000);
+      color: #0ff;
       text-align: center;
-      color: white;
       padding: 20px;
     }
     h1 {
-      font-size: 1.8em;
-      text-shadow: 0 0 10px #fff, 0 0 20px #ff0;
-      margin-bottom: 20px;
+      font-size: 1.8rem;
+      color: #ff0;
+      text-shadow: 0 0 10px #f0f;
     }
-    input, select, button {
+    select, input, button {
       margin: 10px;
       padding: 10px;
-      border: none;
       border-radius: 8px;
-      font-size: 1em;
-      outline: none;
+      border: none;
+      font-size: 1rem;
     }
-    input {
+    input, select {
       width: 80%;
-      max-width: 320px;
-    }
-    select {
-      background: #222;
+      background: rgba(255,255,255,0.1);
       color: #fff;
     }
     button {
-      background: linear-gradient(90deg, #ff0000, #ffcc00, #00ff00);
+      background: linear-gradient(90deg, #0ff, #f0f);
       color: #000;
       font-weight: bold;
       cursor: pointer;
       transition: 0.3s;
     }
     button:hover {
-      transform: scale(1.05);
-      box-shadow: 0 0 15px #fff;
+      filter: brightness(1.3);
     }
     img {
       margin-top: 20px;
-      max-width: 90%;
       border-radius: 12px;
-      box-shadow: 0 0 25px rgba(0,0,0,0.5);
+      max-width: 90%;
+      box-shadow: 0 0 20px #0ff;
+    }
+    #stats {
+      margin-top: 30px;
+      color: #0f0;
+      font-size: 0.9rem;
     }
   </style>
 </head>
-<body>
-  <h1>🪙 TokoCoinBot AI Image Generator</h1>
-  <input id="prompt" placeholder="Masukkan deskripsi gambar..." />
+<body onload="initApp()">
+  <h1>🤖 Tokocoinbot AI Image Generator</h1>
+  
+  <input id="prompt" placeholder="Deskripsi gambar..." />
   <br>
-  <select id="ratio">
-    <option value="1:1">1:1 (Kotak)</option>
-    <option value="16:9">16:9 (Layar lebar)</option>
-    <option value="9:16">9:16 (Potret HP)</option>
+  <select id="modelSelect">
+    <option disabled selected>Memuat model...</option>
   </select>
   <br>
-  <button onclick="generateImage()">Generate</button>
+  <button onclick="generateImage()">🚀 Generate Gambar</button>
+
   <div id="result"></div>
 
+  <div id="stats"></div>
+
   <script>
+    async function initApp() {
+      await loadModels();
+      await loadStats();
+    }
+
+    async function loadModels() {
+      try {
+        const res = await fetch("https://subnp.com/api/free/models");
+        const data = await res.json();
+        const select = document.getElementById("modelSelect");
+        select.innerHTML = "";
+        data.models.forEach(m => {
+          const opt = document.createElement("option");
+          opt.value = m.model;
+          opt.textContent = `${m.model.toUpperCase()} (${m.provider})`;
+          select.appendChild(opt);
+        });
+      } catch (e) {
+        alert("Gagal memuat daftar model 😢");
+      }
+    }
+
+    async function loadStats() {
+      try {
+        const res = await fetch("https://subnp.com/api/free/stats");
+        const data = await res.json();
+        const stats = document.getElementById("stats");
+        stats.innerHTML = `
+          <hr>
+          <h3>📊 Statistik API</h3>
+          <p>Total Requests: ${data.totalRequests}</p>
+          <p>Success Rate: ${data.successRate}%</p>
+          <p>Last Hour: ${data.lastHourRequests}</p>
+          <small>Updated: ${new Date(data.timestamp).toLocaleString()}</small>
+        `;
+      } catch (e) {
+        document.getElementById("stats").innerText = "Tidak dapat memuat statistik.";
+      }
+    }
+
     async function generateImage() {
-      const prompt = document.getElementById('prompt').value;
-      const aspect_ratio = document.getElementById('ratio').value;
-      const resultDiv = document.getElementById('result');
-      resultDiv.innerHTML = '<p>⏳ Sedang membuat gambar...</p>';
+      const prompt = document.getElementById("prompt").value.trim();
+      const model = document.getElementById("modelSelect").value;
+      const result = document.getElementById("result");
+      result.innerHTML = "⚙️ Sedang membuat gambar...";
+
+      if (!prompt) {
+        result.innerHTML = "❌ Masukkan deskripsi gambar dulu!";
+        return;
+      }
 
       try {
-        const response = await fetch('/api/generate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt, aspect_ratio })
+        const res = await fetch("https://subnp.com/api/free/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt, model })
         });
 
-        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-
-          const lines = value.split('\n').filter(line => line.startsWith('data: '));
-          for (const line of lines) {
-            let jsonData;
-            try {
-              jsonData = JSON.parse(line.slice(6));
-            } catch {
-              console.warn('⚠️ Data bukan JSON:', line);
-              continue;
-            }
-
-            if (jsonData.status === 'processing') {
-              resultDiv.innerHTML = `<p>⚙️ ${jsonData.message}</p>`;
-            } else if (jsonData.status === 'complete') {
-              resultDiv.innerHTML = `<img src="${jsonData.imageUrl}" alt="Generated Image">`;
-            } else if (jsonData.status === 'error') {
-              resultDiv.innerHTML = `<p>❌ Error: ${jsonData.message}</p>`;
-            }
-          }
+        const text = await res.text();
+        let data;
+        try { data = JSON.parse(text); } 
+        catch { 
+          result.innerHTML = `<p>❌ Gagal membaca respons server:</p><pre>${text}</pre>`;
+          return;
         }
+
+        if (data.imageUrl) {
+          result.innerHTML = `<img src="${data.imageUrl}" alt="Generated Image">`;
+        } else {
+          result.innerHTML = `<p>❌ ${data.message || "Gagal membuat gambar."}</p>`;
+        }
+
+        loadStats(); // refresh stats setiap generate
+
       } catch (err) {
-        resultDiv.innerHTML = `<p>❌ Tidak dapat terhubung ke server.</p><small>${err.message}</small>`;
+        result.innerHTML = `<p>❌ Error: ${err.message}</p>`;
       }
     }
   </script>
