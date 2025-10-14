@@ -1,16 +1,39 @@
-// File: api/generate.js
+async function generateImage() {
+  const prompt = document.getElementById('prompt').value;
+  const aspect_ratio = document.getElementById('ratio').value;
+  const resultDiv = document.getElementById('result');
+  resultDiv.innerHTML = '<p>⏳ Sedang membuat gambar...</p>';
 
-export default async function handler(req, res) {
-  try {
-    const body = await req.json();
-    const response = await fetch('https://t2i.mcpcore.xyz/api/free/generate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    });
-    const data = await response.json();
-    res.status(200).json(data);
-  } catch (error) {
-    res.status(500).json({ error: 'Gagal menghubungi API SubNP', detail: error.message });
-  }
+  const response = await fetch('/api/generate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      prompt: prompt,
+      model: 'flux',
+      aspect_ratio: aspect_ratio
+    })
+  });
+
+  const reader = response.body
+    .pipeThrough(new TextDecoderStream())
+    .pipeThrough(new TransformStream({
+      transform(chunk, controller) {
+        const lines = chunk.split('\n');
+        const messages = lines
+          .filter(line => line.startsWith('data: '))
+          .map(line => JSON.parse(line.slice(6)));
+        messages.forEach(data => {
+          if (data.status === 'processing') {
+            resultDiv.innerHTML = `<p>Processing: ${data.message}</p>`;
+          } else if (data.status === 'complete') {
+            const imgUrl = data.imageUrl;
+            resultDiv.innerHTML = `<img src="${imgUrl}" alt="Generated Image">`;
+          } else if (data.status === 'error') {
+            resultDiv.innerHTML = `<p>❌ Error: ${data.message}</p>`;
+          }
+        });
       }
+    }));
+
+  reader.read();
+                                                 }
