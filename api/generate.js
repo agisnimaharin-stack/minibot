@@ -1,94 +1,86 @@
-async function initApp() {
-  await loadModels();
-  await loadStats();
-}
+const apiBase = "https://subnp.com/api/free";
+const resultBox = document.getElementById("result");
+const statsBox = document.getElementById("stats");
 
-async function loadModels() {
-  try {
-    const res = await fetch("https://subnp.com/api/free/models");
-    const data = await res.json();
-
-    const select = document.getElementById("modelSelect");
-    select.innerHTML = "";
-
-    if (data.success && data.models) {
-      data.models.forEach(m => {
-        const opt = document.createElement("option");
-        opt.value = m.model;
-        opt.textContent = `${m.model.toUpperCase()} (${m.provider})`;
-        select.appendChild(opt);
-      });
-    } else {
-      select.innerHTML = "<option disabled>Gagal memuat model</option>";
-    }
-  } catch (e) {
-    console.error("Gagal load models:", e);
-    alert("⚠️ Gagal memuat daftar model.");
-  }
-}
-
-async function loadStats() {
-  try {
-    const res = await fetch("https://subnp.com/api/free/stats");
-    const data = await res.json();
-
-    const stats = document.getElementById("stats");
-    stats.innerHTML = `
-      <hr>
-      <h3>📊 Statistik API</h3>
-      <p>Total Requests: ${data.totalRequests ?? '-'} </p>
-      <p>Success Rate: ${data.successRate ?? '-'}%</p>
-      <p>Last Hour Requests: ${data.lastHourRequests ?? '-'}</p>
-      <small>Updated: ${new Date(data.timestamp).toLocaleString()}</small>
-    `;
-  } catch (e) {
-    console.error("Gagal load stats:", e);
-    document.getElementById("stats").innerText = "Tidak dapat memuat statistik API.";
-  }
-}
-
+// === Fungsi utama generate gambar ===
 async function generateImage() {
   const prompt = document.getElementById("prompt").value.trim();
   const model = document.getElementById("modelSelect").value;
-  const result = document.getElementById("result");
 
-  if (!prompt) {
-    result.innerHTML = "❌ Masukkan deskripsi gambar dulu!";
-    return;
-  }
-
-  result.innerHTML = "⚙️ Sedang membuat gambar...";
-
+  resultBox.innerHTML = "⚙️ Sedang membuat gambar...";
+  
   try {
-    const res = await fetch("https://subnp.com/api/free/generate", {
+    const response = await fetch(`${apiBase}/generate`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ prompt, model })
     });
 
-    // kadang server tidak kirim JSON murni → jadi kita tangkap sebagai text
-    const text = await res.text();
-    let data;
-    try {
-      data = JSON.parse(text);
-    } catch {
-      result.innerHTML = `<p>❌ Gagal membaca respons server:</p><pre>${text}</pre>`;
-      return;
-    }
+    if (!response.ok) throw new Error("Gagal menghubungi server utama");
 
-    if (data.imageUrl) {
-      result.innerHTML = `
-        <img src="${data.imageUrl}" alt="Generated Image" style="max-width:90%;border-radius:12px;box-shadow:0 0 20px #0ff;">
-        <br>
-        <a href="${data.imageUrl}" download style="color:#0ff;text-decoration:none;">⬇️ Download Gambar</a>
+    const data = await response.json();
+
+    // Kalau berhasil
+    if (data?.imageUrl) {
+      resultBox.innerHTML = `
+        <img src="${data.imageUrl}" alt="Generated Image" 
+             style="max-width:90%;border-radius:15px;box-shadow:0 0 20px #0ff;">
       `;
     } else {
-      result.innerHTML = `<p>❌ ${data.message || "Gagal membuat gambar."}</p>`;
+      throw new Error(data?.message || "Server tidak memberi URL gambar");
     }
 
-    loadStats(); // refresh statistik setiap kali selesai generate
   } catch (err) {
-    console.error(err);
-    result.innerHTML = `<p>❌ Error: ${err.message}</p>`;
+    console.warn("Server utama gagal:", err.message);
+
+    // fallback ke API cadangan
+    try {
+      const backup = await fetch("https://t2i.mcpcore.xyz/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt })
+      });
+      const altData = await backup.json();
+
+      if (altData?.image) {
+        resultBox.innerHTML = `
+          <img src="${altData.image}" alt="Backup Image"
+               style="max-width:90%;border-radius:15px;box-shadow:0 0 20px #ff0;">
+          <p style="color:#0f0">✅ Gambar berhasil (backup API)</p>
+        `;
+      } else {
+        throw new Error("Backup API juga gagal");
+      }
+
+    } catch (backupErr) {
+      console.error("Backup gagal:", backupErr.message);
+      resultBox.innerHTML = `
+        ❌ <b>Error:</b> Gagal membuat gambar<br>
+        🔧 <small>${backupErr.message}</small><br><br>
+        <img src="https://picsum.photos/seed/${encodeURIComponent(prompt)}/512" 
+             style="max-width:90%;border-radius:15px;box-shadow:0 0 15px #f00;">
+        <p style="color:#f44">🧪 Mode demo aktif</p>
+      `;
+    }
   }
-                               }
+}
+
+// === Fungsi ambil statistik API ===
+async function loadStats() {
+  try {
+    const res = await fetch(`${apiBase}/stats`);
+    const data = await res.json();
+
+    statsBox.innerHTML = `
+      <b>Total Requests:</b> ${data.totalRequests ?? 0}<br>
+      <b>Success Rate:</b> ${data.successRate ?? 0}%<br>
+      <b>Last Hour:</b> ${data.lastHourRequests ?? 0}<br>
+      <small>Updated: ${new Date().toLocaleString()}</small>
+    `;
+  } catch (e) {
+    statsBox.innerHTML = "<span style='color:red'>Gagal memuat statistik</span>";
+  }
+}
+
+// Jalankan otomatis saat halaman dibuka
+window.onload = loadStats;
