@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TokoCoinBot AI Image Generate</title>
+  <style>
+    body {
+      font-family: 'Poppins', sans-serif;
+      background: radial-gradient(circle at top, #ff0000, #ffcc00, #00ff00);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      color: white;
+      padding: 20px;
+    }
+    h1 {
+      font-size: 1.8em;
+      text-shadow: 0 0 10px #fff, 0 0 20px #ff0;
+      margin-bottom: 20px;
+    }
+    input, select, button {
+      margin: 10px;
+      padding: 10px;
+      border: none;
+      border-radius: 8px;
+      font-size: 1em;
+      outline: none;
+    }
+    input {
+      width: 80%;
+      max-width: 300px;
+    }
+    select {
+      background: #333;
+      color: #fff;
+    }
+    button {
+      background: linear-gradient(90deg, #ff0000, #ffcc00, #00ff00);
+      color: #000;
+      font-weight: bold;
+      cursor: pointer;
+      transition: 0.3s;
+    }
+    button:hover {
+      transform: scale(1.05);
+      box-shadow: 0 0 15px #fff;
+    }
+    img {
+      margin-top: 20px;
+      max-width: 90%;
+      border-radius: 12px;
+      box-shadow: 0 0 25px rgba(0,0,0,0.5);
+    }
+  </style>
+</head>
+<body>
+  <h1>TokoCoinBot AI Image Generate</h1>
+  <input id="prompt" placeholder="Masukkan deskripsi gambar..." />
+  <br>
+  <select id="ratio">
+    <option value="1:1">1:1 (Kotak)</option>
+    <option value="16:9">16:9 (Layar lebar)</option>
+    <option value="9:16">9:16 (Potret HP)</option>
+  </select>
+  <br>
+  <button onclick="generateImage()">Generate</button>
+  <div id="result"></div>
+
+  <script>
+    async function generateImage() {
+      const prompt = document.getElementById('prompt').value;
+      const aspect_ratio = document.getElementById('ratio').value;
+      const resultDiv = document.getElementById('result');
+      resultDiv.innerHTML = '<p>⏳ Sedang membuat gambar...</p>';
+
+      try {
+        const res = await fetch('/api/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            prompt: prompt,
+            model: 'flux',
+            aspect_ratio: aspect_ratio
+          })
+        });
+        const data = await res.json();
+        if (data.image_url) {
+          resultDiv.innerHTML = `<img src="${data.image_url}" alt="Generated Image">`;
+        } else {
+          resultDiv.innerHTML = '<p>❌ Gagal membuat gambar.</p>';
+        }
+      } catch (err) {
+        resultDiv.innerHTML = '<p>⚠️ Gagal terhubung ke server: ' + err.message + '</p>';
+      }
+    }
+  </script>
+</body>
+  </html>
