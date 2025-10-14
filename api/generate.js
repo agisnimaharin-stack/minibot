@@ -1,39 +1,38 @@
-async function generateImage() {
-  const prompt = document.getElementById('prompt').value;
-  const aspect_ratio = document.getElementById('ratio').value;
-  const resultDiv = document.getElementById('result');
-  resultDiv.innerHTML = '<p>⏳ Sedang membuat gambar...</p>';
+export default async function handler(req, res) {
+  const body = await req.json();
+  const servers = [
+    "https://t2i.mcpcore.xyz/api/free/generate",
+    "https://api.subnp.com/api/free/generate"
+  ];
 
-  const response = await fetch('/api/generate', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      prompt: prompt,
-      model: 'flux',
-      aspect_ratio: aspect_ratio
-    })
-  });
+  for (const server of servers) {
+    try {
+      const response = await fetch(server, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...body, model: "flux" })
+      });
 
-  const reader = response.body
-    .pipeThrough(new TextDecoderStream())
-    .pipeThrough(new TransformStream({
-      transform(chunk, controller) {
-        const lines = chunk.split('\n');
-        const messages = lines
-          .filter(line => line.startsWith('data: '))
-          .map(line => JSON.parse(line.slice(6)));
-        messages.forEach(data => {
-          if (data.status === 'processing') {
-            resultDiv.innerHTML = `<p>Processing: ${data.message}</p>`;
-          } else if (data.status === 'complete') {
-            const imgUrl = data.imageUrl;
-            resultDiv.innerHTML = `<img src="${imgUrl}" alt="Generated Image">`;
-          } else if (data.status === 'error') {
-            resultDiv.innerHTML = `<p>❌ Error: ${data.message}</p>`;
-          }
-        });
+      if (!response.ok) throw new Error(`Server ${server} tidak merespons`);
+
+      res.setHeader("Content-Type", "text/event-stream");
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        res.write(decoder.decode(value));
       }
-    }));
 
+      res.end();
+      return; // berhenti kalau sukses
+    } catch (err) {
+      console.error(`❌ Gagal konek ke ${server}:`, err.message);
+    }
+  }
+
+  res.status(500).json({ error: "Semua server SubNP gagal dihubungi" });
+  }
   reader.read();
                                                  }
