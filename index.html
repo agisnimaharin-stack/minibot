@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TokoCoinBot AI Image Generate</title>
+  <title>TokoCoinBot - AI Image Generate</title>
   <style>
     body {
       font-family: 'Poppins', sans-serif;
@@ -32,10 +32,10 @@
     }
     input {
       width: 80%;
-      max-width: 300px;
+      max-width: 320px;
     }
     select {
-      background: #333;
+      background: #222;
       color: #fff;
     }
     button {
@@ -58,7 +58,7 @@
   </style>
 </head>
 <body>
-  <h1>TokoCoinBot AI Image Generate</h1>
+  <h1>🪙 TokoCoinBot AI Image Generator</h1>
   <input id="prompt" placeholder="Masukkan deskripsi gambar..." />
   <br>
   <select id="ratio">
@@ -78,23 +78,39 @@
       resultDiv.innerHTML = '<p>⏳ Sedang membuat gambar...</p>';
 
       try {
-        const res = await fetch('/api/generate', {
+        const response = await fetch('/api/generate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            prompt: prompt,
-            model: 'flux',
-            aspect_ratio: aspect_ratio
-          })
+          body: JSON.stringify({ prompt, aspect_ratio })
         });
-        const data = await res.json();
-        if (data.image_url) {
-          resultDiv.innerHTML = `<img src="${data.image_url}" alt="Generated Image">`;
-        } else {
-          resultDiv.innerHTML = '<p>❌ Gagal membuat gambar.</p>';
+
+        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+
+          const lines = value.split('\n').filter(line => line.startsWith('data: '));
+          for (const line of lines) {
+            let jsonData;
+            try {
+              jsonData = JSON.parse(line.slice(6));
+            } catch {
+              console.warn('⚠️ Data bukan JSON:', line);
+              continue;
+            }
+
+            if (jsonData.status === 'processing') {
+              resultDiv.innerHTML = `<p>⚙️ ${jsonData.message}</p>`;
+            } else if (jsonData.status === 'complete') {
+              resultDiv.innerHTML = `<img src="${jsonData.imageUrl}" alt="Generated Image">`;
+            } else if (jsonData.status === 'error') {
+              resultDiv.innerHTML = `<p>❌ Error: ${jsonData.message}</p>`;
+            }
+          }
         }
       } catch (err) {
-        resultDiv.innerHTML = '<p>⚠️ Gagal terhubung ke server: ' + err.message + '</p>';
+        resultDiv.innerHTML = `<p>❌ Tidak dapat terhubung ke server.</p><small>${err.message}</small>`;
       }
     }
   </script>
